@@ -191,6 +191,9 @@ def build_figure(
 
     flu_latest = flu_reg[flu_reg["week_date"] == latest_flu_week].copy()
     covid_latest = covid_reg[covid_reg["week_date"] == latest_covid_week].copy()
+    # Monday of the week, shown in the map pop-ups
+    for latest in (flu_latest, covid_latest):
+        latest["week_start"] = latest["week_date"].dt.strftime("%Y-%m-%d")
 
     flu_week_str = flu_latest["week_label"].iloc[0]
     covid_week_str = covid_latest["week_label"].iloc[0]
@@ -231,9 +234,9 @@ def build_figure(
             colorscale="YlOrRd",
             colorbar=map_colorbar,
             marker=region_borders,
-            customdata=flu_latest[["reg_name", "sos_rate", "week_label"]],
+            customdata=flu_latest[["reg_name", "sos_rate", "week_label", "week_start"]],
             hovertemplate=(
-                "<b>%{customdata[0]}</b> (%{customdata[2]})<br>"
+                "<b>%{customdata[0]}</b> (%{customdata[2]}, week of %{customdata[3]})<br>"
                 "Flu ER visits: <b>%{z:.1f}</b> / 100k<br>"
                 "Flu SOS Médecins: <b>%{customdata[1]:.1f}</b> / 100k"
                 "<extra></extra>"
@@ -255,9 +258,11 @@ def build_figure(
             colorscale="PuBuGn",
             colorbar=map_colorbar,
             marker=region_borders,
-            customdata=covid_latest[["reg_name", "sos_rate", "week_label"]],
+            customdata=covid_latest[
+                ["reg_name", "sos_rate", "week_label", "week_start"]
+            ],
             hovertemplate=(
-                "<b>%{customdata[0]}</b> (%{customdata[2]})<br>"
+                "<b>%{customdata[0]}</b> (%{customdata[2]}, week of %{customdata[3]})<br>"
                 "COVID-19 ER visits: <b>%{z:.1f}</b> / 100k<br>"
                 "COVID-19 SOS Médecins: <b>%{customdata[1]:.1f}</b> / 100k"
                 "<extra></extra>"
