@@ -205,7 +205,7 @@ def build_figure(
         specs=[[{"type": "choropleth"}, {"type": "xy"}]],
         subplot_titles=(
             f"Regional Flu ER Visits ({flu_week_str})",
-            "National Weekly Evolution — Last 5 Years (per 100,000)",
+            "National Weekly Evolution (per 100k)",
         ),
         horizontal_spacing=0.06,
     )
