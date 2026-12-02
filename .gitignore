@@ -229,3 +229,10 @@ pyrightconfig.json
 # End of https://www.toptal.com/developers/gitignore/api/visualstudiocode,macos,python
 
 # Custom rules (everything added below won't be overriden by 'Generate .gitignore File' if you use 'Update' option)
+
+# Generated static site (built in CI and deployed to GitHub Pages)
+_site/
+
+# Claude Code local state
+.claude/settings.local.json
+.claude/.cc-writes/

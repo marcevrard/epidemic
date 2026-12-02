@@ -9,7 +9,7 @@ Automated epidemiological surveillance dashboard tracking weekly **Influenza (Gr
 ## Visualization Components
 
 1. **Regional Choropleth Map (Latest Available Week):**
-   * Displays emergency department visit rates per 100,000 coded visits across the 13 Metropolitan French regions (INSEE codes `11`–`94`).
+   * Displays emergency department visit rates per 100,000 coded visits across the 13 Metropolitan French regions (INSEE codes `11`–`94`), drawn in a Lambert conformal conic projection (Lambert-93 standard parallels).
    * Includes an interactive toggle button to switch between **Grippe (Flu)** and **COVID-19**, with regional SOS Médecins consultation rates shown in hover tooltips.
 2. **National Weekly Time Series (Trailing 5 Years):**
    * Plots weekly national emergency department visit rates per 100,000 for both pathogens over a rolling 5-year window.
@@ -33,15 +33,14 @@ Automated epidemiological surveillance dashboard tracking weekly **Influenza (Gr
 ```text
 epidemic/
 ├── .github/
-│   ├── dependabot.yml                      # Weekly Dependabot updates (GitHub Actions & uv)
+│   ├── dependabot.yaml                     # Weekly Dependabot updates (GitHub Actions & uv)
 │   └── workflows/
 │       ├── ci.yaml                         # PR lockfile & dashboard build check (verify-build)
-│       ├── dependabot-auto-merge.yaml      # Auto-approve & squash-merge Dependabot PRs
 │       └── deploy.yaml                     # Daily cron: update data/*.csv & deploy Pages
 ├── .gitignore                              # Excludes .venv/, _site/, and Python caches
 ├── .python-version                         # Pinned Python version (3.15)
 ├── README.md                               # Project overview, data sources & setup guide
-├── data/                                   # Tracked daily epidemiological CSV snapshots
+├── data/                                   # Tracked daily CSV snapshots (rows sorted for stable diffs)
 │   ├── covid_nat.csv
 │   ├── covid_reg.csv
 │   ├── flu_nat.csv
@@ -63,7 +62,7 @@ This project uses [`uv`](https://docs.astral.sh/uv/) for Python version manageme
 ### 1. Install Dependencies
 
 ```bash
-git clone [https://github.com/marcevrard/epidemic.git](https://github.com/marcevrard/epidemic.git)
+git clone https://github.com/marcevrard/epidemic.git
 cd epidemic
 uv sync
 ```
@@ -101,12 +100,10 @@ uvx actionlint-py
   * Job `deploy-pages` checks out the updated branch tip, builds `_site/index.html`, verifies that `_site/index.html` is non-empty, and publishes to GitHub Pages.
 * **Pull Request Verification (`.github/workflows/ci.yaml`):**
   * Runs `uv sync --locked` and `uv run build-dashboard` on pull requests targeting `main` (`verify-build` status check).
-* **Automated Dependency Updates (`.github/dependabot.yml` & `.github/workflows/dependabot-auto-merge.yaml`):**
-  * Checks weekly (Mondays at `07:00 Europe/Paris`) for `github-actions` and grouped `uv` Python package updates, automatically approving and squash-merging Dependabot PRs once `verify-build` passes.
+* **Automated Dependency Updates (`.github/dependabot.yaml`):**
+  * Checks weekly (Mondays at `07:00 Europe/Paris`) for `github-actions` and grouped `uv` Python package updates, and opens pull requests that `verify-build` checks before you merge them.
 
 ### Required Repository Settings
 
 1. **GitHub Pages (`Settings → Pages`):** Set **Build and deployment → Source** to **GitHub Actions**.
-2. **Workflow Permissions (`Settings → Actions → General`):** Select **Read and write permissions** and enable **Allow GitHub Actions to create and approve pull requests**.
-3. **Auto-Merge (`Settings → General → Pull Requests`):** Enable **Allow auto-merge**.
-4. **Branch Protection (`Settings → Branches` or `Rulesets`):** Protect `main` and require the **`verify-build`** status check to pass before merging.
+2. **Workflow Permissions (`Settings → Actions → General`):** Select **Read and write permissions**, so that the `update-data` job can push the daily CSV snapshots to `main`.

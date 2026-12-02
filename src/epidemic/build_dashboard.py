@@ -72,6 +72,9 @@ def fetch_csv(key: str) -> pd.DataFrame:
     resp = requests.get(url, timeout=60)
     resp.raise_for_status()
     df = pd.read_csv(io.StringIO(resp.text), sep=sep, low_memory=False)
+    # Odissé exports rows in no fixed order: sort them so that the daily
+    # snapshot commits only show actual data changes
+    df = df.sort_values(list(df.columns), ignore_index=True)
     df.to_csv(local_cache, index=False)
     return df
 
@@ -198,11 +201,25 @@ def build_figure(
         column_widths=[0.46, 0.54],
         specs=[[{"type": "choropleth"}, {"type": "xy"}]],
         subplot_titles=(
-            f"Regional Emergency Visits ({flu_week_str})",
+            f"Regional Flu ER Visits ({flu_week_str})",
             "National Weekly Evolution — Last 5 Years (per 100,000)",
         ),
         horizontal_spacing=0.06,
     )
+
+    # Horizontal colorbar centered under the map, clear of the time-series axis
+    map_x_center = sum(fig.layout.geo.domain.x) / 2
+    map_colorbar = dict(
+        title=dict(text="ER / 100k", side="right"),
+        orientation="h",
+        x=map_x_center,
+        xanchor="center",
+        y=-0.04,
+        yanchor="top",
+        len=0.3,
+        thickness=12,
+    )
+    region_borders = dict(line=dict(color="white", width=0.8))
 
     # Trace 0: Regional Choropleth — Flu (initially visible)
     fig.add_trace(
@@ -212,12 +229,8 @@ def build_figure(
             z=flu_latest["er_rate"],
             featureidkey="properties.code",
             colorscale="YlOrRd",
-            colorbar=dict(
-                title="ER / 100k",
-                x=0.43,
-                len=0.78,
-                thickness=14,
-            ),
+            colorbar=map_colorbar,
+            marker=region_borders,
             customdata=flu_latest[["reg_name", "sos_rate", "week_label"]],
             hovertemplate=(
                 "<b>%{customdata[0]}</b> (%{customdata[2]})<br>"
@@ -240,12 +253,8 @@ def build_figure(
             z=covid_latest["er_rate"],
             featureidkey="properties.code",
             colorscale="PuBuGn",
-            colorbar=dict(
-                title="ER / 100k",
-                x=0.43,
-                len=0.78,
-                thickness=14,
-            ),
+            colorbar=map_colorbar,
+            marker=region_borders,
             customdata=covid_latest[["reg_name", "sos_rate", "week_label"]],
             hovertemplate=(
                 "<b>%{customdata[0]}</b> (%{customdata[2]})<br>"
@@ -320,10 +329,13 @@ def build_figure(
         col=2,
     )
 
-    # Map viewport framing Metropolitan France
+    # Map viewport framing Metropolitan France, in a Lambert conformal conic
+    # projection (standard parallels of Lambert-93) instead of the default
+    # equirectangular one, which stretches France horizontally
     fig.update_geos(
         fitbounds="locations",
         visible=False,
+        projection=dict(type="conic conformal", parallels=[44, 49]),
         row=1,
         col=1,
     )
