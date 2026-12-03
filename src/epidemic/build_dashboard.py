@@ -46,6 +46,22 @@ METRO_REGIONS = {
     "94": "Corse",
 }
 
+# Display settings per pathogen, in trace order (the first map shows at load)
+PATHOGENS = {
+    "flu": {
+        "label": "Flu",
+        "button_label": "Grippe (Flu)",
+        "map_colorscale": "YlOrRd",
+        "line_color": "#d95f02",
+    },
+    "covid": {
+        "label": "COVID-19",
+        "button_label": "COVID-19",
+        "map_colorscale": "PuBuGn",
+        "line_color": "#1b9e77",
+    },
+}
+
 DATA_DIR = Path("data")
 SITE_DIR = Path("_site")
 
@@ -90,6 +106,16 @@ def _find_col(df: pd.DataFrame, candidates: list[str]) -> str:
             if cand in col_l:
                 return orig
     raise KeyError(f"None of {candidates} found in columns: {list(df.columns)}")
+
+
+def format_week_range(start: pd.Timestamp) -> str:
+    """Format the Monday-to-Sunday span of a week, e.g. 'Nov 23–29, 2026'."""
+    end = start + pd.Timedelta(days=6)
+    if start.year != end.year:
+        return f"{start:%b} {start.day}, {start.year} – {end:%b} {end.day}, {end.year}"
+    if start.month != end.month:
+        return f"{start:%b} {start.day} – {end:%b} {end.day}, {end.year}"
+    return f"{start:%b} {start.day}–{end.day}, {end.year}"
 
 
 def normalize_surveillance_df(df: pd.DataFrame, is_regional: bool) -> pd.DataFrame:
@@ -145,6 +171,7 @@ def normalize_surveillance_df(df: pd.DataFrame, is_regional: bool) -> pd.DataFra
     # Keep trailing 5 years
     cutoff = pd.Timestamp.now().normalize() - pd.DateOffset(years=5)
     df = df[df["week_date"] >= cutoff].dropna(subset=["week_date"])
+    df["week_range"] = df["week_date"].map(format_week_range)
 
     if is_regional:
         reg_col = _find_col(df, ["region", "code_region", "reg"])
@@ -158,6 +185,7 @@ def normalize_surveillance_df(df: pd.DataFrame, is_regional: bool) -> pd.DataFra
                 [
                     "week_date",
                     "week_label",
+                    "week_range",
                     "reg_code",
                     "reg_name",
                     "er_rate",
@@ -169,7 +197,7 @@ def normalize_surveillance_df(df: pd.DataFrame, is_regional: bool) -> pd.DataFra
         )
 
     return (
-        df[["week_date", "week_label", "er_rate", "sos_rate"]]
+        df[["week_date", "week_label", "week_range", "er_rate", "sos_rate"]]
         .sort_values("week_date")
         .drop_duplicates(subset=["week_date"], keep="last")
     )
@@ -180,23 +208,25 @@ def normalize_surveillance_df(df: pd.DataFrame, is_regional: bool) -> pd.DataFra
 # ---------------------------------------------------------------------------
 def build_figure(
     geojson: dict,
-    flu_reg: pd.DataFrame,
-    covid_reg: pd.DataFrame,
-    flu_nat: pd.DataFrame,
-    covid_nat: pd.DataFrame,
+    regional: dict[str, pd.DataFrame],
+    national: dict[str, pd.DataFrame],
 ) -> go.Figure:
-    """Create an interactive choropleth + 5-year weekly time-series figure."""
-    latest_flu_week = flu_reg["week_date"].max()
-    latest_covid_week = covid_reg["week_date"].max()
+    """Create an interactive choropleth + 5-year weekly time-series figure.
 
-    flu_latest = flu_reg[flu_reg["week_date"] == latest_flu_week].copy()
-    covid_latest = covid_reg[covid_reg["week_date"] == latest_covid_week].copy()
-    # Monday of the week, shown in the map pop-ups
-    for latest in (flu_latest, covid_latest):
-        latest["week_start"] = latest["week_date"].dt.strftime("%Y-%m-%d")
-
-    flu_week_str = flu_latest["week_label"].iloc[0]
-    covid_week_str = covid_latest["week_label"].iloc[0]
+    `regional` and `national` map each key of PATHOGENS to its normalized data.
+    """
+    latest = {
+        key: df[df["week_date"] == df["week_date"].max()]
+        for key, df in regional.items()
+    }
+    map_titles = {
+        key: (
+            f"Regional {cfg['label']} ER Visits "
+            f"({latest[key]['week_label'].iloc[0]}, {latest[key]['week_range'].iloc[0]})"
+        )
+        for key, cfg in PATHOGENS.items()
+    }
+    first_key = next(iter(PATHOGENS))
 
     fig = make_subplots(
         rows=1,
@@ -204,135 +234,85 @@ def build_figure(
         column_widths=[0.46, 0.54],
         specs=[[{"type": "choropleth"}, {"type": "xy"}]],
         subplot_titles=(
-            f"Regional Flu ER Visits ({flu_week_str})",
+            map_titles[first_key],
             "National Weekly Evolution (per 100k)",
         ),
         horizontal_spacing=0.06,
     )
 
     # Horizontal colorbar centered under the map, clear of the time-series axis
-    map_x_center = sum(fig.layout.geo.domain.x) / 2
-    map_colorbar = dict(
-        title=dict(text="ER / 100k", side="right"),
-        orientation="h",
-        x=map_x_center,
-        xanchor="center",
-        y=-0.04,
-        yanchor="top",
-        len=0.3,
-        thickness=12,
-    )
-    region_borders = dict(line=dict(color="white", width=0.8))
+    map_colorbar = {
+        "title": {"text": "ER / 100k", "side": "right"},
+        "orientation": "h",
+        "x": sum(fig.layout.geo.domain.x) / 2,
+        "xanchor": "center",
+        "y": -0.04,
+        "yanchor": "top",
+        "len": 0.3,
+        "thickness": 12,
+    }
 
-    # Trace 0: Regional Choropleth — Flu (initially visible)
-    fig.add_trace(
-        go.Choropleth(
-            geojson=geojson,
-            locations=flu_latest["reg_code"],
-            z=flu_latest["er_rate"],
-            featureidkey="properties.code",
-            colorscale="YlOrRd",
-            colorbar=map_colorbar,
-            marker=region_borders,
-            customdata=flu_latest[["reg_name", "sos_rate", "week_label", "week_start"]],
-            hovertemplate=(
-                "<b>%{customdata[0]}</b> (%{customdata[2]}, week of %{customdata[3]})<br>"
-                "Flu ER visits: <b>%{z:.1f}</b> / 100k<br>"
-                "Flu SOS Médecins: <b>%{customdata[1]:.1f}</b> / 100k"
-                "<extra></extra>"
+    # One regional map per pathogen; the buttons below switch between them
+    for key, cfg in PATHOGENS.items():
+        df = latest[key]
+        label = cfg["label"]
+        fig.add_trace(
+            go.Choropleth(
+                geojson=geojson,
+                locations=df["reg_code"],
+                z=df["er_rate"],
+                featureidkey="properties.code",
+                colorscale=cfg["map_colorscale"],
+                colorbar=map_colorbar,
+                marker={"line": {"color": "white", "width": 0.8}},
+                customdata=df[["reg_name", "sos_rate", "week_label", "week_range"]],
+                hovertemplate=(
+                    "<b>%{customdata[0]}</b><br>"
+                    "%{customdata[2]} (%{customdata[3]})<br>"
+                    f"{label} ER visits: <b>%{{z:.1f}}</b> / 100k<br>"
+                    f"{label} SOS Médecins: <b>%{{customdata[1]:.1f}}</b> / 100k"
+                    "<extra></extra>"
+                ),
+                name=f"{label} (Regional)",
+                visible=key == first_key,
             ),
-            name="Flu (Regional)",
-            visible=True,
-        ),
-        row=1,
-        col=1,
-    )
+            row=1,
+            col=1,
+        )
 
-    # Trace 1: Regional Choropleth — COVID-19 (toggled via button)
-    fig.add_trace(
-        go.Choropleth(
-            geojson=geojson,
-            locations=covid_latest["reg_code"],
-            z=covid_latest["er_rate"],
-            featureidkey="properties.code",
-            colorscale="PuBuGn",
-            colorbar=map_colorbar,
-            marker=region_borders,
-            customdata=covid_latest[
-                ["reg_name", "sos_rate", "week_label", "week_start"]
-            ],
-            hovertemplate=(
-                "<b>%{customdata[0]}</b> (%{customdata[2]}, week of %{customdata[3]})<br>"
-                "COVID-19 ER visits: <b>%{z:.1f}</b> / 100k<br>"
-                "COVID-19 SOS Médecins: <b>%{customdata[1]:.1f}</b> / 100k"
-                "<extra></extra>"
-            ),
-            name="COVID-19 (Regional)",
-            visible=False,
+    # National weekly rates: ER visits shown, SOS Médecins toggled from the legend
+    national_series = [
+        ("er_rate", "ER", "ER Visits", {"width": 2.2}, True),
+        (
+            "sos_rate",
+            "SOS",
+            "SOS Médecins",
+            {"width": 1.5, "dash": "dot"},
+            "legendonly",
         ),
-        row=1,
-        col=1,
-    )
-
-    # Trace 2: National Weekly Flu — Emergency Visits
-    fig.add_trace(
-        go.Scatter(
-            x=flu_nat["week_date"],
-            y=flu_nat["er_rate"],
-            mode="lines",
-            name="Flu — ER Visits (/100k)",
-            line=dict(color="#d95f02", width=2.2),
-            customdata=flu_nat["week_label"],
-            hovertemplate="%{customdata} (%{x|%Y-%m-%d})<br>Flu ER: <b>%{y:.1f}</b> / 100k<extra></extra>",
-        ),
-        row=1,
-        col=2,
-    )
-
-    # Trace 3: National Weekly COVID-19 — Emergency Visits
-    fig.add_trace(
-        go.Scatter(
-            x=covid_nat["week_date"],
-            y=covid_nat["er_rate"],
-            mode="lines",
-            name="COVID-19 — ER Visits (/100k)",
-            line=dict(color="#1b9e77", width=2.2),
-            customdata=covid_nat["week_label"],
-            hovertemplate="%{customdata} (%{x|%Y-%m-%d})<br>COVID-19 ER: <b>%{y:.1f}</b> / 100k<extra></extra>",
-        ),
-        row=1,
-        col=2,
-    )
-
-    # Trace 4 & 5: SOS Médecins rates (hidden by default in legend, clickable)
-    fig.add_trace(
-        go.Scatter(
-            x=flu_nat["week_date"],
-            y=flu_nat["sos_rate"],
-            mode="lines",
-            name="Flu — SOS Médecins (/100k)",
-            line=dict(color="#d95f02", width=1.5, dash="dot"),
-            visible="legendonly",
-            customdata=flu_nat["week_label"],
-            hovertemplate="%{customdata}<br>Flu SOS: <b>%{y:.1f}</b> / 100k<extra></extra>",
-        ),
-        row=1,
-        col=2,
-    )
-    fig.add_trace(
-        go.Scatter(
-            x=covid_nat["week_date"],
-            y=covid_nat["sos_rate"],
-            mode="lines",
-            name="COVID-19 — SOS Médecins (/100k)",
-            line=dict(color="#1b9e77", width=1.5, dash="dot"),
-            visible="legendonly",
-            customdata=covid_nat["week_label"],
-            hovertemplate="%{customdata}<br>COVID-19 SOS: <b>%{y:.1f}</b> / 100k<extra></extra>",
-        ),
-        row=1,
-        col=2,
-    )
+    ]
+    for column, short_name, long_name, line_style, visible in national_series:
+        for key, cfg in PATHOGENS.items():
+            df = national[key]
+            label = cfg["label"]
+            fig.add_trace(
+                go.Scatter(
+                    x=df["week_date"],
+                    y=df[column],
+                    mode="lines",
+                    name=f"{label} — {long_name} (/100k)",
+                    line={"color": cfg["line_color"], **line_style},
+                    visible=visible,
+                    customdata=df[["week_label", "week_range"]],
+                    hovertemplate=(
+                        "%{customdata[0]} (%{customdata[1]})<br>"
+                        f"{label} {short_name}: <b>%{{y:.1f}}</b> / 100k"
+                        "<extra></extra>"
+                    ),
+                ),
+                row=1,
+                col=2,
+            )
 
     # Map viewport framing Metropolitan France, in a Lambert conformal conic
     # projection (standard parallels of Lambert-93) instead of the default
@@ -340,82 +320,69 @@ def build_figure(
     fig.update_geos(
         fitbounds="locations",
         visible=False,
-        projection=dict(type="conic conformal", parallels=[44, 49]),
+        projection={"type": "conic conformal", "parallels": [44, 49]},
         row=1,
         col=1,
     )
 
-    # Interactive map switcher buttons (Flu vs. COVID-19)
+    # Map switcher buttons: they only change the map traces (indices 0..n-1),
+    # so the legend choices on the time series are kept
+    map_traces = list(range(len(PATHOGENS)))
+    map_buttons = [
+        {
+            "label": f"Map: {cfg['button_label']}",
+            "method": "update",
+            "args": [
+                {"visible": [other == key for other in PATHOGENS]},
+                {"annotations[0].text": map_titles[key]},
+                map_traces,
+            ],
+        }
+        for key, cfg in PATHOGENS.items()
+    ]
+
     fig.update_layout(
         updatemenus=[
-            dict(
-                type="buttons",
-                direction="right",
-                x=0.02,
-                y=1.13,
-                xanchor="left",
-                yanchor="top",
-                bgcolor="#f1f5f9",
-                bordercolor="#cbd5e1",
-                buttons=[
-                    dict(
-                        label="Map: Grippe (Flu)",
-                        method="update",
-                        args=[
-                            {
-                                "visible": [
-                                    True,
-                                    False,
-                                    True,
-                                    True,
-                                    "legendonly",
-                                    "legendonly",
-                                ]
-                            },
-                            {
-                                "annotations[0].text": f"Regional Flu ER Visits ({flu_week_str})"
-                            },
-                        ],
-                    ),
-                    dict(
-                        label="Map: COVID-19",
-                        method="update",
-                        args=[
-                            {
-                                "visible": [
-                                    False,
-                                    True,
-                                    True,
-                                    True,
-                                    "legendonly",
-                                    "legendonly",
-                                ]
-                            },
-                            {
-                                "annotations[0].text": f"Regional COVID-19 ER Visits ({covid_week_str})"
-                            },
-                        ],
-                    ),
-                ],
-            )
+            {
+                "type": "buttons",
+                "direction": "right",
+                "x": 0.02,
+                "y": 1.13,
+                "xanchor": "left",
+                "yanchor": "top",
+                "bgcolor": "#f1f5f9",
+                "bordercolor": "#cbd5e1",
+                "buttons": map_buttons,
+            }
         ],
-        xaxis=dict(
-            title="Week",
-            rangeselector=dict(
-                buttons=[
-                    dict(count=6, label="6M", step="month", stepmode="backward"),
-                    dict(count=1, label="1Y", step="year", stepmode="backward"),
-                    dict(count=3, label="3Y", step="year", stepmode="backward"),
-                    dict(step="all", label="5Y"),
+        xaxis={
+            "title": "Week",
+            "rangeselector": {
+                "buttons": [
+                    {
+                        "count": 6,
+                        "label": "6M",
+                        "step": "month",
+                        "stepmode": "backward",
+                    },
+                    {"count": 1, "label": "1Y", "step": "year", "stepmode": "backward"},
+                    {"count": 3, "label": "3Y", "step": "year", "stepmode": "backward"},
+                    {"step": "all", "label": "5Y"},
                 ]
-            ),
-            rangeslider=dict(visible=True, thickness=0.06),
-            type="date",
-        ),
-        yaxis=dict(title="Rate per 100,000 coded visits/acts", rangemode="tozero"),
+            },
+            "rangeslider": {"visible": True, "thickness": 0.06},
+            "type": "date",
+        },
+        yaxis={"title": "Rate per 100,000 coded visits/acts", "rangemode": "tozero"},
         hovermode="x unified",
-        legend=dict(orientation="h", yanchor="bottom", y=1.06, xanchor="right", x=1.0),
-        margin=dict(l=20, r=25, t=95, b=30),
+        legend={
+            "orientation": "h",
+            "yanchor": "bottom",
+            "y": 1.06,
+            "xanchor": "right",
+            "x": 1.0,
+        },
+        margin={"l": 20, "r": 25, "t": 95, "b": 30},
         height=640,
         template="plotly_white",
     )
@@ -426,12 +393,16 @@ def build_figure(
 def main() -> None:
     geojson = requests.get(GEOJSON_URL, timeout=60).json()
 
-    flu_reg = normalize_surveillance_df(fetch_csv("flu_reg"), is_regional=True)
-    covid_reg = normalize_surveillance_df(fetch_csv("covid_reg"), is_regional=True)
-    flu_nat = normalize_surveillance_df(fetch_csv("flu_nat"), is_regional=False)
-    covid_nat = normalize_surveillance_df(fetch_csv("covid_nat"), is_regional=False)
+    regional = {
+        key: normalize_surveillance_df(fetch_csv(f"{key}_reg"), is_regional=True)
+        for key in PATHOGENS
+    }
+    national = {
+        key: normalize_surveillance_df(fetch_csv(f"{key}_nat"), is_regional=False)
+        for key in PATHOGENS
+    }
 
-    fig = build_figure(geojson, flu_reg, covid_reg, flu_nat, covid_nat)
+    fig = build_figure(geojson, regional, national)
     plot_html = fig.to_html(full_html=False, include_plotlyjs="cdn")
 
     updated_utc = datetime.now(UTC).strftime("%Y-%m-%d %H:%M UTC")
