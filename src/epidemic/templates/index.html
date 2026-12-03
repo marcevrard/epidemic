@@ -4,6 +4,7 @@
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>France Epidemic Surveillance — Flu &amp; COVID-19</title>
+  <script charset="utf-8" src="$plotlyjs_url"></script>
   <style>
     body {
       font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -23,11 +24,44 @@
     }
     h1 { font-size: 1.35rem; margin: 0; }
     .meta { font-size: 0.85rem; color: #64748b; }
+    .hint { display: none; }
     footer {
       margin-top: 1rem;
       font-size: 0.8rem;
       color: #64748b;
     }
+
+    /* Phones: the script sets data-view from the screen size and orientation */
+    body[data-view="map"],
+    body[data-view="timeline"] { padding: 0.5rem; }
+    body[data-view="map"] header,
+    body[data-view="timeline"] header { margin-bottom: 0.25rem; padding-bottom: 0.25rem; }
+    body[data-view="map"] footer,
+    body[data-view="timeline"] footer { margin-top: 0.25rem; font-size: 0.7rem; }
+
+    /* Portrait: the square map, its buttons, title, and color bar */
+    body[data-view="map"] header { flex-direction: column; gap: 0.15rem; }
+    body[data-view="map"] h1 { font-size: 1.05rem; }
+    body[data-view="map"] .meta { font-size: 0.75rem; }
+    body[data-view="map"] #plot { height: calc(100vw + 140px); }
+    body[data-view="map"] .hint {
+      display: block;
+      font-size: 0.8rem;
+      color: #64748b;
+      text-align: center;
+      margin: 0.25rem 0;
+    }
+
+    /* Landscape: the time series fills the screen height */
+    body[data-view="timeline"] {
+      height: 100svh;
+      box-sizing: border-box;
+      display: flex;
+      flex-direction: column;
+    }
+    body[data-view="timeline"] h1 { font-size: 0.95rem; }
+    body[data-view="timeline"] .meta { font-size: 0.7rem; }
+    body[data-view="timeline"] #plot { flex: 1; min-height: 0; }
   </style>
 </head>
 <body>
@@ -35,10 +69,46 @@
     <h1>Epidemic Surveillance in France: Grippe (Flu) &amp; COVID-19</h1>
     <span class="meta">Last updated: $updated_utc</span>
   </header>
-  $plot_html
+  <div id="plot"></div>
+  <p class="hint">Turn your phone sideways to see the weekly time series.</p>
   <footer>
     Data: Santé publique France (SurSaUD® / Odissé) &bull;
     Boundaries: <a href="https://github.com/gregoiredavid/france-geojson">gregoiredavid/france-geojson</a>
   </footer>
+  <script type="application/json" id="figures">$figures_json</script>
+  <script type="application/json" id="geojson">$geojson_json</script>
+  <script>
+    const FIGURES = JSON.parse(document.getElementById("figures").textContent);
+    const GEOJSON = JSON.parse(document.getElementById("geojson").textContent);
+    for (const fig of Object.values(FIGURES)) {
+      for (const trace of fig.data) {
+        if (trace.type === "choropleth") trace.geojson = GEOJSON;
+      }
+    }
+
+    // Phone in portrait: the map; phone in landscape: the time series
+    const PORTRAIT = matchMedia("(max-width: 767px) and (orientation: portrait)");
+    const LANDSCAPE = matchMedia("(max-height: 500px) and (orientation: landscape)");
+    const plot = document.getElementById("plot");
+    let view = null;
+
+    function draw() {
+      const next = PORTRAIT.matches ? "map" : LANDSCAPE.matches ? "timeline" : "desktop";
+      if (next === view) return;
+      view = next;
+      // Set the view first, so that the plot takes its size from the CSS
+      document.body.dataset.view = view;
+      // Draw a copy: Plotly changes the objects it draws (e.g., with the buttons)
+      const fig = structuredClone(FIGURES[view]);
+      Plotly.newPlot(plot, fig.data, fig.layout, {
+        responsive: true,
+        displayModeBar: view === "desktop" ? "hover" : false,
+      });
+    }
+
+    PORTRAIT.addEventListener("change", draw);
+    LANDSCAPE.addEventListener("change", draw);
+    draw();
+  </script>
 </body>
 </html>

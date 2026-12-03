@@ -15,6 +15,9 @@ Automated epidemiological surveillance dashboard tracking weekly **Influenza (Gr
    * Plots weekly emergency department visit rates per 100,000 for both pathogens over a rolling 5-year window.
    * Includes a toggle between **France** (national datasets) and **Île-de-France** (region `11` of the regional datasets).
    * Includes interactive range selectors (`6M`, `1Y`, `3Y`, `5Y`), a range slider, and legend toggles for SOS Médecins consultation rates.
+3. **Phone Layout:**
+   * On phones, the page shows one view at a time: the map in portrait and the time series in landscape, each with its own switch buttons.
+   * The page embeds the three figures (desktop, map, time series) as JSON, with the region boundaries stored once, and draws the one that matches the screen size and orientation.
 
 ---
 
@@ -53,10 +56,10 @@ epidemic/
 │       ├── build_dashboard.py              # Entry point (build-dashboard CLI)
 │       ├── config.py                       # Data sources, pathogens, areas & paths
 │       ├── data.py                         # Odissé download, normalization & SurveillanceData
-│       ├── figure.py                       # Plotly map, time series & switch buttons
+│       ├── figure.py                       # Plotly desktop & phone figures, switch buttons
 │       ├── page.py                         # HTML page rendering
 │       └── templates/
-│           └── index.html                  # Page template
+│           └── index.html                  # Page template (picks the figure for the screen)
 ├── tests/                                  # pytest suite (synthetic data, no network)
 └── uv.lock                                 # Deterministic dependency lockfile
 ```
