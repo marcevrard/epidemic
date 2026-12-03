@@ -11,9 +11,10 @@ Automated epidemiological surveillance dashboard tracking weekly **Influenza (Gr
 1. **Regional Choropleth Map (Latest Available Week):**
    * Displays emergency department visit rates per 100,000 coded visits across the 13 Metropolitan French regions (INSEE codes `11`–`94`), drawn in a Lambert conformal conic projection (Lambert-93 standard parallels).
    * Includes an interactive toggle button to switch between **Grippe (Flu)** and **COVID-19**, with regional SOS Médecins consultation rates shown in hover tooltips.
-2. **National Weekly Time Series (Trailing 5 Years):**
-   * Plots weekly national emergency department visit rates per 100,000 for both pathogens over a rolling 5-year window.
-   * Includes interactive range selectors (`6M`, `1Y`, `3Y`, `5Y`), a range slider, and legend toggles for national SOS Médecins consultation rates.
+2. **Weekly Time Series (Trailing 5 Years):**
+   * Plots weekly emergency department visit rates per 100,000 for both pathogens over a rolling 5-year window.
+   * Includes a toggle between **France** (national datasets) and **Île-de-France** (region `11` of the regional datasets).
+   * Includes interactive range selectors (`6M`, `1Y`, `3Y`, `5Y`), a range slider, and legend toggles for SOS Médecins consultation rates.
 
 ---
 

@@ -62,6 +62,10 @@ PATHOGENS = {
     },
 }
 
+# Areas the time series can show: national data, or one region's rows
+# from the regional datasets (None means national)
+TIMELINE_AREAS = {"France": None, "Île-de-France": "11"}
+
 DATA_DIR = Path("data")
 SITE_DIR = Path("_site")
 
@@ -215,6 +219,16 @@ def build_figure(
 
     `regional` and `national` map each key of PATHOGENS to its normalized data.
     """
+    timelines = {
+        area: national
+        if reg_code is None
+        else {key: df[df["reg_code"] == reg_code] for key, df in regional.items()}
+        for area, reg_code in TIMELINE_AREAS.items()
+    }
+    timeline_titles = {
+        area: f"{area} Weekly Evolution (per 100k)" for area in TIMELINE_AREAS
+    }
+    first_area = next(iter(TIMELINE_AREAS))
     latest = {
         key: df[df["week_date"] == df["week_date"].max()]
         for key, df in regional.items()
@@ -235,7 +249,7 @@ def build_figure(
         specs=[[{"type": "choropleth"}, {"type": "xy"}]],
         subplot_titles=(
             map_titles[first_key],
-            "National Weekly Evolution (per 100k)",
+            timeline_titles[first_area],
         ),
         horizontal_spacing=0.06,
     )
@@ -280,9 +294,9 @@ def build_figure(
             col=1,
         )
 
-    # National weekly rates: ER visits shown, SOS Médecins toggled from the legend
-    national_series = [
-        ("er_rate", "ER", "ER Visits", {"width": 2.2}, True),
+    # Weekly rates: ER visits shown, SOS Médecins toggled from the legend
+    series = [
+        ("er_rate", "ER", "ER visits", {"width": 2.2}, True),
         (
             "sos_rate",
             "SOS",
@@ -291,16 +305,18 @@ def build_figure(
             "legendonly",
         ),
     ]
-    for column, short_name, long_name, line_style, visible in national_series:
+    timeline_traces = []
+    for column, short_name, long_name, line_style, visible in series:
         for key, cfg in PATHOGENS.items():
-            df = national[key]
+            df = timelines[first_area][key]
             label = cfg["label"]
+            timeline_traces.append((len(fig.data), key, column))
             fig.add_trace(
                 go.Scatter(
                     x=df["week_date"],
                     y=df[column],
                     mode="lines",
-                    name=f"{label} — {long_name} (/100k)",
+                    name=f"{label} {long_name}",
                     line={"color": cfg["line_color"], **line_style},
                     visible=visible,
                     customdata=df[["week_label", "week_range"]],
@@ -341,19 +357,48 @@ def build_figure(
         for key, cfg in PATHOGENS.items()
     ]
 
+    # Area switcher buttons: they swap the data of the time-series traces in
+    # place, so the legend choices are kept
+    def timeline_data(area: str) -> dict[str, list]:
+        frames = [timelines[area][key] for _, key, _ in timeline_traces]
+        return {
+            "x": [df["week_date"].dt.strftime("%Y-%m-%d").tolist() for df in frames],
+            "y": [
+                df[column].astype(object).where(df[column].notna(), None).tolist()
+                for df, (_, _, column) in zip(frames, timeline_traces, strict=True)
+            ],
+            "customdata": [
+                df[["week_label", "week_range"]].to_numpy().tolist() for df in frames
+            ],
+        }
+
+    area_buttons = [
+        {
+            "label": f"Chart: {area}",
+            "method": "update",
+            "args": [
+                timeline_data(area),
+                {"annotations[1].text": timeline_titles[area]},
+                [index for index, _, _ in timeline_traces],
+            ],
+        }
+        for area in TIMELINE_AREAS
+    ]
+
+    # Both button groups share the top row; the legend sits on the row below
+    button_style = {
+        "type": "buttons",
+        "direction": "right",
+        "y": 1.22,
+        "xanchor": "left",
+        "yanchor": "top",
+        "bgcolor": "#f1f5f9",
+        "bordercolor": "#cbd5e1",
+    }
     fig.update_layout(
         updatemenus=[
-            {
-                "type": "buttons",
-                "direction": "right",
-                "x": 0.02,
-                "y": 1.13,
-                "xanchor": "left",
-                "yanchor": "top",
-                "bgcolor": "#f1f5f9",
-                "bordercolor": "#cbd5e1",
-                "buttons": map_buttons,
-            }
+            {**button_style, "x": 0.0, "buttons": map_buttons},
+            {**button_style, "x": fig.layout.xaxis.domain[0], "buttons": area_buttons},
         ],
         xaxis={
             "title": "Week",
@@ -378,11 +423,11 @@ def build_figure(
         legend={
             "orientation": "h",
             "yanchor": "bottom",
-            "y": 1.06,
+            "y": 1.08,
             "xanchor": "right",
             "x": 1.0,
         },
-        margin={"l": 20, "r": 25, "t": 95, "b": 30},
+        margin={"l": 20, "r": 25, "t": 135, "b": 30},
         height=640,
         template="plotly_white",
     )
