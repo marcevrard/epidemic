@@ -50,7 +50,14 @@ epidemic/
 ├── src/
 │   └── epidemic/
 │       ├── __init__.py
-│       └── build_dashboard.py              # Odissé ingestion, normalization & Plotly HTML export
+│       ├── build_dashboard.py              # Entry point (build-dashboard CLI)
+│       ├── config.py                       # Data sources, pathogens, areas & paths
+│       ├── data.py                         # Odissé download, normalization & SurveillanceData
+│       ├── figure.py                       # Plotly map, time series & switch buttons
+│       ├── page.py                         # HTML page rendering
+│       └── templates/
+│           └── index.html                  # Page template
+├── tests/                                  # pytest suite (synthetic data, no network)
 └── uv.lock                                 # Deterministic dependency lockfile
 ```
 
@@ -77,6 +84,12 @@ uv run build-dashboard
 uv run python -m http.server 8000 --directory _site
 ```
 
+Run the tests with:
+
+```bash
+uv run pytest
+```
+
 Open `http://localhost:8000` in a browser to inspect the generated dashboard.
 
 ### 3. Validate GitHub Actions Workflows Locally
@@ -100,7 +113,7 @@ uvx actionlint-py
   * Job `update-data` fetches fresh CSV exports, commits changes in `data/*.csv` with rebase-retry handling, and pushes to `main`.
   * Job `deploy-pages` checks out the updated branch tip, builds `_site/index.html`, verifies that `_site/index.html` is non-empty, and publishes to GitHub Pages.
 * **Pull Request Verification (`.github/workflows/ci.yaml`):**
-  * Runs `uv sync --locked` and `uv run build-dashboard` on pull requests targeting `main` (`verify-build` status check).
+  * Runs `uv sync --locked`, `uv run pytest`, and `uv run build-dashboard` on pull requests targeting `main` (`verify-build` status check).
 * **Automated Dependency Updates (`.github/dependabot.yaml`):**
   * Checks weekly (Mondays at `07:00 Europe/Paris`) for `github-actions` and grouped `uv` Python package updates, and opens pull requests that `verify-build` checks before you merge them.
 

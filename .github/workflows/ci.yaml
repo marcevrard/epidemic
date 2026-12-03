@@ -28,6 +28,9 @@ jobs:
       - name: Verify lockfile and install dependencies
         run: uv sync --locked
 
+      - name: Run tests
+        run: uv run pytest
+
       - name: Test dashboard build
         run: uv run build-dashboard
 

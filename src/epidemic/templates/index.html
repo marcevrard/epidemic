@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>France Epidemic Surveillance — Flu &amp; COVID-19</title>
+  <style>
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      margin: 0 auto;
+      max-width: 1400px;
+      padding: 1.5rem 2rem;
+      color: #1e293b;
+      background: #ffffff;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: baseline;
+      border-bottom: 1px solid #e2e8f0;
+      padding-bottom: 0.75rem;
+      margin-bottom: 1rem;
+    }
+    h1 { font-size: 1.35rem; margin: 0; }
+    .meta { font-size: 0.85rem; color: #64748b; }
+    footer {
+      margin-top: 1rem;
+      font-size: 0.8rem;
+      color: #64748b;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>Epidemic Surveillance in France: Grippe (Flu) &amp; COVID-19</h1>
+    <span class="meta">Last updated: $updated_utc</span>
+  </header>
+  $plot_html
+  <footer>
+    Data: Santé publique France (SurSaUD® / Odissé) &bull;
+    Boundaries: <a href="https://github.com/gregoiredavid/france-geojson">gregoiredavid/france-geojson</a>
+  </footer>
+</body>
+</html>
